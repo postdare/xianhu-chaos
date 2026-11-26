@@ -538,3 +538,113 @@ func TestResetClearsScenarioOverrides(t *testing.T) {
 		t.Fatalf("login status after reset = %d, want 200 (override should be cleared)", resp.StatusCode)
 	}
 }
+
+func TestCouponDetailEchoesRequestedCode(t *testing.T) {
+	ts := newTestServer(t)
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/open/user/meituan/coupon/detail?store_id=8674228&coupon_code=1234567")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	if !strings.Contains(string(body), `"coupon_code": "1234567"`) {
+		t.Fatalf("detail should echo requested coupon code: %s", body)
+	}
+	if !strings.Contains(string(body), `"order_id": "CHAOSORDER001"`) {
+		t.Fatalf("detail should keep the shared order id (one order, many coupons): %s", body)
+	}
+	if !strings.Contains(string(body), `"receiptCode": "1234567"`) {
+		t.Fatalf("detail should echo requested code into receiptCode: %s", body)
+	}
+	if strings.Contains(string(body), "0109760017002") {
+		t.Fatalf("detail must not fall back to the fixture's original code: %s", body)
+	}
+}
+
+func TestCouponVerifyEchoesRequestedCode(t *testing.T) {
+	ts := newTestServer(t)
+	defer ts.Close()
+
+	payload := `{"store_id":"8674228","coupon_code":"7654321"}`
+	resp, err := http.Post(ts.URL+"/open/user/meituan/coupon/verify", "application/json", strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	if !strings.Contains(string(body), `"coupon_code": "7654321"`) {
+		t.Fatalf("verify should echo requested coupon code: %s", body)
+	}
+	if !strings.Contains(string(body), `"verify_success": true`) {
+		t.Fatalf("verify should stay successful: %s", body)
+	}
+}
+
+func TestDistinctCodesProduceDistinctCoupons(t *testing.T) {
+	ts := newTestServer(t)
+	defer ts.Close()
+
+	first := fetchCouponCode(t, ts.URL, "111111")
+	second := fetchCouponCode(t, ts.URL, "222222")
+
+	if first == second {
+		t.Fatalf("two distinct inputs returned the same coupon code %q", first)
+	}
+	if first != "111111" || second != "222222" {
+		t.Fatalf("coupon codes = %q, %q; want the requested codes", first, second)
+	}
+}
+
+func fetchCouponCode(t *testing.T, baseURL, code string) string {
+	t.Helper()
+	resp, err := http.Get(baseURL + "/open/user/meituan/coupon/detail?store_id=8674228&coupon_code=" + code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		Data struct {
+			CouponCode string `json:"coupon_code"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	return payload.Data.CouponCode
+}
+
+func TestScenarioOverrideBodyRendersCodePlaceholder(t *testing.T) {
+	ts := newTestServer(t)
+	defer ts.Close()
+
+	overrideBody := `{"code":10000,"msg":"override {{code}}","data":{"coupon_code":"{{code}}"}}`
+	payload := `{"status":200,"body":` + jsonQuote(overrideBody) + `}`
+	req, err := http.NewRequest(http.MethodPut, ts.URL+"/__admin/providers/umember/scenarios/detail_success", strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("override PUT status = %d", resp.StatusCode)
+	}
+
+	resp, err = http.Get(ts.URL + "/open/user/meituan/coupon/detail?store_id=8674228&coupon_code=555000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	if !strings.Contains(string(body), `"msg":"override 555000"`) || !strings.Contains(string(body), `"coupon_code":"555000"`) {
+		t.Fatalf("override body should render the requested code: %s", body)
+	}
+}

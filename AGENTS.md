@@ -32,6 +32,8 @@ Entry: `cmd/server/main.go` (-config flag) → `config.Load` → `provider.LoadR
 
 Fixture paths in manifests are **project-root-relative** (e.g. `fixtures/umember/login_success.json`), resolved via `../../<fixture>` from the manifest dir. Add new fixtures under `fixtures/<provider>/` and reference from root.
 
+Fixture bodies and admin response overrides may contain `{{code}}`: `chaos.RenderBody` replaces it at request time with the route's `codeParam` value (query first, then JSON body), JSON-escaped. This is the only templating — everything else is literal. `httpserver.serveRoute` renders before logging, so the request log records what the client actually received.
+
 ## Tests depend on real manifests + fixtures
 
 `internal/provider` and `internal/httpserver` tests load the real `configs/providers/*.yaml` (via relative `../../configs/providers`) and exercise real fixtures. Editing any manifest/fixture can break tests in unrelated packages — keep scenario/route/rule references consistent. Test packages run from their own dir, hence the `../../` paths.

@@ -11,7 +11,7 @@
       }
     ],
     "coupon_channel": "meituan",
-    "coupon_code": "0109760017002",
+    "coupon_code": "{{code}}",
     "verify_message": "验证成功",
     "verify_success": true
   },

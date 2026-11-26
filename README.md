@@ -90,6 +90,26 @@ The selected scenario is resolved in this order:
 4. Provider shared global scenario set by admin API
 5. Route default scenario
 
+## Response Body Placeholders
+
+A fixture or a response override may contain `{{code}}`. It is replaced with the value the route's
+`codeParam` extracted from the request (query string first, then the JSON body field, same as the
+coupon-code rules). The value is JSON-escaped, so it stays valid inside the surrounding string
+literal. Rendering happens after scenario selection and after an override is applied, so override
+bodies can use placeholders too.
+
+`fixtures/umember/detail_success.json` uses it for `coupon_code` and `rawData.receiptCode`;
+`fixtures/umember/verify_success.json` for `coupon_code`. `order_id` stays the static
+`CHAOSORDER001` on purpose: the fixture models one Meituan order that can carry several coupons, so
+keeping it shared preserves that scenario while the coupon code still varies per input.
+
+The result is "one input code = one mocked coupon": the same code always comes back, different codes
+come back different. Without it every request returned the same hard-coded `0109760017002`, so a
+second store redeeming any code collided on `group_coupon_redemption.uk_gcr_canonical`.
+
+An empty extracted value renders as an empty string, and a fixture without placeholders is served
+byte-for-byte unchanged.
+
 ## Common Examples
 
 Successful login:
@@ -103,8 +123,9 @@ curl -sS -X POST http://127.0.0.1:18080/open/login \
 Successful Meituan detail:
 
 ```bash
-curl -sS 'http://127.0.0.1:18080/open/user/meituan/coupon/detail?store_id=8674228&coupon_code=0109760017002' \
+curl -sS 'http://127.0.0.1:18080/open/user/meituan/coupon/detail?store_id=8674228&coupon_code=1234567' \
   -H 'Authorization: chaos-mock-token'
+# data.coupon_code = "1234567", data.order_id = "CHAOSORDER001"
 ```
 
 Trigger detail HTTP 500 by coupon code:

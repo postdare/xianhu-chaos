@@ -54,6 +54,8 @@ func (s *Server) serveRoute(w http.ResponseWriter, r *http.Request, route provid
 		return
 	}
 	selection := s.engine.Select(r, route, body)
+	// fixture 与 override 里的 {{code}} 按本次请求的入参券码渲染，请求日志记录渲染后的实际响应
+	selection.Scenario.Body = chaos.RenderBody(selection.Scenario.Body, selection)
 	s.engine.ApplyDelay(selection.Scenario)
 	s.engine.Log(r, route, selection, body)
 	w.Header().Set("Content-Type", selection.Scenario.ContentType)

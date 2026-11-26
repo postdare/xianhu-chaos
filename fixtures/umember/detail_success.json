@@ -3,7 +3,7 @@
   "msg": "Success",
   "data": {
     "coupon_channel": "meituan",
-    "coupon_code": "0109760017002",
+    "coupon_code": "{{code}}",
     "order_id": "CHAOSORDER001",
     "price": 59.9,
     "rawData": {
@@ -30,7 +30,7 @@
         }
       ],
       "platformAmount": "0.02",
-      "receiptCode": "0109760017002",
+      "receiptCode": "{{code}}",
       "receiptEndDate": 1781193599000,
       "tgTimesCardFlag": false,
       "ticketInfo": "chaos-ticket",
